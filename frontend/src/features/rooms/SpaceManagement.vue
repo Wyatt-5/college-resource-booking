@@ -5,7 +5,18 @@ import { createSpace, getLocations, getSpaces, uploadSpaceImage, updateSpace, re
 import BookingModal from '../../components/BookingModal.vue'
 import StorageLocationsManager from './StorageLocationsManager.vue'
 
+const locationTypes = { spaces: '会议室', office: '办公室', storage: '物资室' }
 const activeTab = ref('spaces')
+const storageManager = ref(null)
+
+function openCreate() {
+  if (activeTab.value === 'spaces') {
+    formError.value = ''
+    creating.value = true
+  } else {
+    storageManager.value.openCreate()
+  }
+}
 const spaces = ref([])
 const imageVersion = ref({})
 const locations = ref(null)
@@ -85,13 +96,16 @@ useReloadOnReturn(refreshPage)
 
 <template>
   <section class="content-section space-management">
-    <div class="section-heading"><div><h1>地点管理</h1></div><div v-if="activeTab === 'spaces'" class="space-actions"><button class="primary-button" type="button" @click="formError=''; creating=true">新增会议室</button></div></div>
-    <div class="location-tabs" aria-label="地点类型">
-      <button type="button" :class="{ active: activeTab === 'spaces' }" @click="activeTab='spaces'">会议室</button>
-      <button type="button" :class="{ active: activeTab === 'office' }" @click="activeTab='office'">办公室</button>
-      <button type="button" :class="{ active: activeTab === 'storage' }" @click="activeTab='storage'">物资室</button>
+    <div class="section-heading">
+      <div><h1>地点管理</h1></div>
+      <button class="primary-button" type="button" @click="openCreate">新增{{ locationTypes[activeTab] }}</button>
     </div>
-    <StorageLocationsManager v-if="activeTab !== 'spaces'" :key="activeTab" :locations="locations" :load-error="locationsError" :reload="loadLocations" :type="activeTab === 'office' ? 'OFFICE' : 'STORAGE'" />
+    <div class="location-tabs" aria-label="地点类型">
+      <button v-for="(label, tab) in locationTypes" :key="tab" type="button"
+        :class="{ active: activeTab === tab }" :aria-pressed="activeTab === tab"
+        @click="activeTab = tab">{{ label }}</button>
+    </div>
+    <StorageLocationsManager ref="storageManager" v-if="activeTab !== 'spaces'" :key="activeTab" :locations="locations" :load-error="locationsError" :reload="loadLocations" :type="activeTab === 'office' ? 'OFFICE' : 'STORAGE'" />
     <template v-else>
     <p class="section-sub">会议室预约申请由审核员在审核工作台处理。</p>
     <BookingModal v-if="creating" title="新增会议室" :busy="saving" @close="creating=false">

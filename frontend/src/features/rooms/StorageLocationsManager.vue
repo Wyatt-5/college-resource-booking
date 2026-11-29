@@ -11,6 +11,7 @@ const props = defineProps({
 const label=computed(()=>props.type==='OFFICE'?'办公室':'物资室')
 const visibleLocations=computed(()=>(props.locations || []).filter(x=>x.type===props.type&&x.status==='ACTIVE'))
 function openCreate(){editing.value={id:null};form.name='';form.type=props.type;modalError.value=''}
+defineExpose({ openCreate })
 const files=ref({}), busy=ref(null), error=ref(''), message=ref(''), imageVersion=ref({})
 const editing=ref(null), removing=ref(null), modalError=ref('')
 const form=reactive({name:'',type:'OFFICE'})
@@ -35,14 +36,13 @@ async function remove(){
 </script>
 <template>
   <div class="storage-locations">
-    <div class="section-heading"><h2>{{ label }}</h2><button class="primary-button" type="button" @click="openCreate">新增{{ label }}</button></div>
     <p v-if="error || loadError" class="state-card error-card" role="alert">{{ error || loadError }} <button v-if="loadError" type="button" class="link-button" @click="reload">重试</button></p><p v-if="message" class="notice" role="status">{{ message }}</p>
     <p v-if="locations === null && !loadError" class="state-card" role="status">正在读取地点…</p>
     <p v-else-if="locations && visibleLocations.length === 0 && !loadError" class="state-card">暂无{{ label }}，可点击右上方新增。</p>
     <div class="storage-grid">
       <article v-for="(location, index) in visibleLocations" :key="location.id" class="storage-card">
         <div class="storage-photo"><img v-if="location.imageUrl" :src="`${location.imageUrl}?thumbnail=true${imageVersion[location.id] ? '&v=' + imageVersion[location.id] : ''}`" :loading="index < 3 ? 'eager' : 'lazy'" :fetchpriority="index === 0 ? 'high' : 'auto'" decoding="async" :alt="location.name"><span v-else>暂无照片</span></div>
-        <div class="storage-body"><strong>{{ location.name }}</strong><small>{{ location.type === 'OFFICE' ? '办公室' : '物资室' }}</small>
+        <div class="storage-body"><strong>{{ location.name }}</strong>
           <label class="field"><span>展示照片（JPG/PNG，最大 5 MB）</span><input type="file" accept="image/jpeg,image/png" @change="files[location.id]=$event.target.files?.[0] || null"></label>
           <div class="storage-actions"><button class="refresh-button" type="button" :disabled="!files[location.id] || busy !== null" @click="upload(location)">{{ busy === location.id ? '上传中…' : '保存照片' }}</button>
           <button class="refresh-button" type="button" @click="openEdit(location)">编辑</button><button class="link-button remove-button" type="button" @click="openRemove(location)">移除</button></div>
@@ -67,5 +67,5 @@ async function remove(){
   </div>
 </template>
 <style scoped>
-.storage-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}.storage-card{background:#fff;border:1px solid #e5def2;border-radius:16px;overflow:hidden}.storage-photo{height:145px;background:#f2edfa;display:grid;place-items:center;color:#88749e;overflow:hidden}.storage-photo img{width:100%;height:145px;object-fit:cover;display:block}.storage-body{padding:18px;display:grid;gap:8px}.storage-body small{color:#786b91}.storage-body .field{margin:4px 0}.storage-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.remove-button{color:#a24352}.remove-warning{padding:12px;border-radius:10px;background:#fff4ed;color:#845536;line-height:1.6;font-size:13px}
+.storage-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}.storage-card{background:#fff;border:1px solid #e5def2;border-radius:16px;overflow:hidden}.storage-photo{height:145px;background:#f2edfa;display:grid;place-items:center;color:#88749e;overflow:hidden}.storage-photo img{width:100%;height:145px;object-fit:cover;display:block}.storage-body{padding:18px;display:grid;gap:8px}.storage-body .field{margin:4px 0}.storage-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.remove-button{color:#a24352}.remove-warning{padding:12px;border-radius:10px;background:#fff4ed;color:#845536;line-height:1.6;font-size:13px}
 </style>
