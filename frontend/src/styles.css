@@ -388,7 +388,8 @@ body:has(.booking-dialog[open]) .side-nav { overflow-y: hidden; }
 .placeholder h1 { color: #2f2350; }
 .placeholder > p:not(.eyebrow) { max-width: 620px; }
 .placeholder-box { margin-top: 35px; border-top: 1px solid #e5e0f1; padding-top: 20px; color: #857ba3; font-size: 13px; }
-.site-footer { margin-top: 52px; color: #948ab0; font-size: 12px; }
+.site-footer { margin-top: 16px; text-align: center; color: #675b78; font-size: 13px; }
+.site-footer a { display: inline-block; padding: 6px; color: inherit; text-underline-offset: 3px; }
 
 /* 物品上架表单 */
 .step-indicator {

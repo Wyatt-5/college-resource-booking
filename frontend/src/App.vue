@@ -257,6 +257,9 @@ onMounted(() => {
           </Transition>
         </template>
         </div>
+        <footer class="site-footer">
+          <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">粤ICP备2026193605号-1</a>
+        </footer>
       </main>
     </div>
   </div>
