@@ -574,11 +574,15 @@ export const logoutUser = logoutAdmin
 
 export async function refreshAdminSession() {
   if (USE_MOCK_ITEMS) return getSessionAdmin()
+  // A sign-in can finish while the initial session check is still in flight.
+  const previous = currentAdmin
   try {
     const profile = await getJson('/auth/me')
+    if (currentAdmin !== previous) return getSessionAdmin()
     currentAdmin = adminFromProfile(profile)
     return currentAdmin
   } catch (error) {
+    if (currentAdmin !== previous) return getSessionAdmin()
     if (error.status === 401 || error.status === 403) {
       currentAdmin = null
       return null

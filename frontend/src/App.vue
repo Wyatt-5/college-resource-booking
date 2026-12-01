@@ -103,7 +103,10 @@ function ensureTab(key) {
   lastSections.value[section.group] = key
   activeSection.value = key
 }
-function switchMode(next) {
+const workspaceSwitchLabel = computed(() => mode.value === 'admin' ? '← 返回用户端' : '⚙ 管理工作台')
+function toggleWorkspace() {
+  if (!hasManagementRole.value) return
+  const next = mode.value === 'admin' ? 'user' : 'admin'
   mobileMenuOpen.value = false
   mode.value = next
   const preferred = lastSections.value[next]
@@ -198,9 +201,8 @@ onMounted(() => {
             <button type="button" class="logout-button" @click="onLogout">退出</button>
           </div>
           <button v-else-if="mode === 'user'" type="button" class="logout-button" @click="showLogin = true">登录</button>
-          <button v-if="hasManagementRole" type="button" class="logout-button workspace-toggle"
-            @click="switchMode(mode === 'admin' ? 'user' : 'admin')">
-            {{ mode === 'admin' ? '← 返回用户端' : '⚙ 管理工作台' }}
+          <button v-if="hasManagementRole" type="button" class="logout-button workspace-toggle" @click="toggleWorkspace">
+            {{ workspaceSwitchLabel }}
           </button>
         </div>
       </div>
@@ -214,6 +216,9 @@ onMounted(() => {
             菜单
           </button>
           <span>{{ currentSectionLabel }}</span>
+          <button v-if="hasManagementRole" type="button" class="nav-workspace-toggle" @click="toggleWorkspace">
+            {{ workspaceSwitchLabel }}
+          </button>
         </div>
         <div id="navigation-tree" class="navigation-tree" :class="{ 'is-open': mobileMenuOpen }">
           <template v-for="entry in visibleNavigation" :key="entry.key">
