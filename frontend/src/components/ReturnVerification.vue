@@ -131,67 +131,80 @@ useReloadOnReturn(loadQueue)
     </div>
     <p v-else-if="queue.length === 0" class="state-card">当前没有待核验的归还申请。</p>
 
-    <article v-for="submission in queue" :key="submission.id" class="verify-card">
-      <div class="verify-main">
-        <div class="verify-heading">
-          <h3>{{ submission.itemName }}</h3>
-          <span class="status-badge badge-pending">待核验</span>
-        </div>
-        <p class="verify-meta">
-          借用人：{{ submission.borrower }} · 实物编号：<span class="unit-code">{{ submission.unitCodes.join('、') }}</span>
-          · 提交时间：{{ formatTime(submission.submittedAt) }}
-        </p>
-        <p v-if="submission.remark" class="verify-remark">备注：{{ submission.remark }}</p>
+    <div class="verify-grid">
+      <article v-for="submission in queue" :key="submission.id" class="verify-card">
+        <div class="verify-main">
+          <div class="verify-heading">
+            <h3>{{ submission.itemName }}</h3>
+            <span class="status-badge badge-pending">待核验</span>
+          </div>
+          <p class="verify-meta">
+            借用人：{{ submission.borrower }} · 实物编号：<span class="unit-code">{{ submission.unitCodes.join('、') }}</span>
+            · 提交时间：{{ formatTime(submission.submittedAt) }}
+          </p>
+          <p v-if="submission.remark" class="verify-remark">备注：{{ submission.remark }}</p>
 
-        <div class="verify-photos" aria-label="归还现场照片">
-          <figure
-            v-for="photo in submission.photos"
-            :key="photo.id"
-            :class="['photo-placeholder', { 'photo-has-image': showableUrl(photo) }]"
-          >
-            <button v-if="showableUrl(photo)" type="button" class="photo-preview-button" :aria-label="`放大查看 ${photo.fileName}`" @click="selectedPhoto = photo">
-              <img :src="showableUrl(photo)" :alt="`归还照片：${photo.fileName}`" class="verify-photo" loading="lazy" @error="markBroken(photo.id)">
+          <div class="verify-photos" aria-label="归还现场照片">
+            <figure
+              v-for="photo in submission.photos"
+              :key="photo.id"
+              :class="['photo-placeholder', { 'photo-has-image': showableUrl(photo) }]"
+            >
+              <button v-if="showableUrl(photo)" type="button" class="photo-preview-button" :aria-label="`放大查看 ${photo.fileName}`" @click="selectedPhoto = photo">
+                <img :src="showableUrl(photo)" :alt="`归还照片：${photo.fileName}`" class="verify-photo" loading="lazy" @error="markBroken(photo.id)">
+              </button>
+              <span v-else class="photo-icon" aria-hidden="true">照片暂不可用</span>
+              <figcaption class="photo-name">{{ photo.fileName }}</figcaption>
+            </figure>
+          </div>
+
+          <label class="verify-reason" :for="`reason-${submission.id}`">
+            核验意见（驳回时必填，通过时可选）
+          </label>
+          <textarea
+            :id="`reason-${submission.id}`"
+            v-model="reasons[submission.id]"
+            rows="2"
+            maxlength="200"
+            placeholder="例如：实物与照片一致 / 配件缺失，需补充归还"
+          ></textarea>
+
+          <div class="verify-actions">
+            <button
+              type="button"
+              class="primary-button"
+              :disabled="busyId !== null"
+              @click="requestDecision(submission, 'ACCEPT')"
+            >
+              通过核验
             </button>
-            <span v-else class="photo-icon" aria-hidden="true">照片暂不可用</span>
-            <figcaption class="photo-name">{{ photo.fileName }}</figcaption>
-          </figure>
+            <button
+              type="button"
+              class="danger-button"
+              :disabled="busyId !== null || !(reasons[submission.id] ?? '').trim()"
+              @click="requestDecision(submission, 'REJECT')"
+            >
+              驳回
+            </button>
+          </div>
         </div>
-
-        <label class="verify-reason" :for="`reason-${submission.id}`">
-          核验意见（驳回时必填，通过时可选）
-        </label>
-        <textarea
-          :id="`reason-${submission.id}`"
-          v-model="reasons[submission.id]"
-          rows="2"
-          maxlength="200"
-          placeholder="例如：实物与照片一致 / 配件缺失，需补充归还"
-        ></textarea>
-
-        <div class="verify-actions">
-          <button
-            type="button"
-            class="primary-button"
-            :disabled="busyId !== null"
-            @click="requestDecision(submission, 'ACCEPT')"
-          >
-            通过核验
-          </button>
-          <button
-            type="button"
-            class="danger-button"
-            :disabled="busyId !== null || !(reasons[submission.id] ?? '').trim()"
-            @click="requestDecision(submission, 'REJECT')"
-          >
-            驳回
-          </button>
-        </div>
-      </div>
-    </article>
+      </article>
+    </div>
   </section>
 </template>
 
 <style scoped>
 .queue-summary{margin:0 0 14px;color:#665b7e;font-size:13px}.photo-preview-button{position:relative;display:flex;flex:1 1 auto;width:100%;min-height:0;padding:0;border:0;background:#f3f0fb;cursor:zoom-in;overflow:hidden}.photo-preview-button span{position:absolute;right:5px;bottom:5px;border-radius:20px;padding:3px 7px;background:#2f2350d9;color:#fff;font-size:10px}.photo-lightbox{display:block;width:100%;max-height:70vh;object-fit:contain;border-radius:10px;background:#f5f2f9}.decision-summary{display:grid;gap:9px}.decision-summary>strong{font-size:17px;color:#2f2350}.decision-summary p{margin:0;color:#5d5478;line-height:1.65}.decision-reason{border-radius:9px;padding:10px 12px;background:#fff3ee;color:#8f3a25!important}.decision-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px;flex-wrap:wrap}.photo-placeholder{height:auto;min-height:150px;aspect-ratio:auto}.photo-name{min-height:20px;word-break:normal;overflow-wrap:anywhere}.photo-icon{padding:20px 8px;font-size:12px}.verify-remark{border-left:3px solid #d5c6ed;padding-left:9px;line-height:1.6}
 @media(max-width:560px){.decision-actions button{flex:1 1 100%}.verify-photos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.photo-placeholder{width:auto;min-height:130px}}
+.verify-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
+  align-items: start;
+  gap: 16px;
+}
+.verify-grid .verify-card { min-width: 0; margin: 0; padding: 16px; overflow-wrap: anywhere; }
+.verify-grid .verify-photos { display: flex; flex-wrap: wrap; gap: 8px; }
+.verify-grid .photo-placeholder { width: min(88px, 100%); min-height: 0; }
+.verify-grid .photo-preview-button { height: 68px; flex: none; }
+.verify-grid .verify-photo { height: 100%; }
 </style>
