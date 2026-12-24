@@ -8,36 +8,61 @@
       </div>
     </div>
     <BookingModal v-if="showLog" title="预约日志" @close="showLog = false"><BookingLog in-modal /></BookingModal>
-    <BookingModal v-if="approvalTarget" title="确认批准预约" compact :busy="savingId !== null" @close="approvalTarget = null">
-      <p class="approval-confirm-name">{{ approvalTarget.itemName }}</p>
-      <p>{{ formatTime(approvalTarget.startAt) }} 至 {{ formatTime(approvalTarget.endAt) }}</p>
-      <p>确认后将记录审批结果并占用相应时段容量，提交时系统会再次检查是否可用。</p>
-      <p v-if="approvalTarget.competingPending > 0">同时段还有 {{ approvalTarget.competingPending }} 条待审申请，批准本单可能影响其他申请的可用容量。</p>
-      <p v-if="error" class="error-card" role="alert">{{ error }}</p>
-      <div class="approval-confirm-actions"><button class="refresh-button" :disabled="savingId !== null" @click="approvalTarget = null">返回检查</button><button class="primary-button" :disabled="savingId !== null" @click="decide(approvalTarget, 'APPROVE')">{{ savingId !== null ? '处理中…' : '确认批准' }}</button></div>
+    <BookingModal v-if="decisionTarget" :title="isRejecting ? '驳回预约申请' : '确认批准预约'" compact :busy="savingId !== null" @close="decisionTarget = null">
+      <form @submit.prevent="decide">
+        <p class="approval-confirm-name">{{ decisionTarget.request.itemName }}</p>
+        <p>{{ formatTime(decisionTarget.request.startAt) }} 至 {{ formatTime(decisionTarget.request.endAt) }}</p>
+        <template v-if="isRejecting">
+          <label class="field" for="approval-reject-reason">
+            <span>驳回理由（必填）</span>
+            <textarea id="approval-reject-reason" v-model="decisionTarget.reason" class="approval-reason" rows="3" maxlength="300" placeholder="请说明驳回这条申请的原因" required autofocus :disabled="savingId !== null"></textarea>
+          </label>
+        </template>
+        <template v-else>
+          <p>批准后将占用相应时段容量，提交时系统会再次检查是否可用。</p>
+          <p v-if="decisionTarget.request.competingPending > 0">同时段还有 {{ decisionTarget.request.competingPending }} 条待审申请，批准本单可能影响其他申请的可用容量。</p>
+        </template>
+        <p v-if="decisionError" class="error-card" role="alert">{{ decisionError }}</p>
+        <div class="approval-confirm-actions">
+          <button type="button" class="refresh-button" :disabled="savingId !== null" @click="decisionTarget = null">返回检查</button>
+          <button type="submit" :class="isRejecting ? 'danger-button' : 'primary-button'" :disabled="savingId !== null || (isRejecting && !decisionTarget.reason.trim())">
+            {{ savingId !== null ? '处理中…' : isRejecting ? '确认驳回' : '确认批准' }}
+          </button>
+        </div>
+      </form>
     </BookingModal>
     <p class="section-sub">审核贵重物品与地点预约申请，处理结果会记录到预约日志。</p>
     <p v-if="error" class="state-card error-card" role="alert">{{ error }}</p>
     <p v-else-if="loading" class="state-card" role="status">正在读取待审申请…</p>
     <p v-else-if="!requests.length" class="state-card">当前没有待审申请。</p>
-    <div v-else class="reservation-list approval-grid">
-      <article v-for="request in requests" :key="request.id" class="item-card reservation-entry approval-entry">
-        <div>
-          <h3>
-            {{ request.resourceType === 'SPACE' ? '地点' : '物品' }} · {{ request.itemName }}
-          </h3>
+    <div v-else class="items-grid approval-grid">
+      <article v-for="request in requests" :key="request.id" class="item-card approval-entry">
+        <div class="item-photo approval-photo">
+          <img
+            v-if="coverUrls[coverKey(request)]"
+            class="item-cover"
+            :src="coverUrls[coverKey(request)]"
+            :alt="`${request.itemName}的展示照片`"
+            loading="lazy"
+            decoding="async"
+            @error="coverUrls[coverKey(request)] = ''"
+          >
+          <span v-else>暂无照片</span>
+        </div>
+        <div class="item-body">
+          <div class="item-title-row">
+            <h3>{{ request.itemName }}</h3>
+            <span class="status-badge badge-pending">待审核</span>
+          </div>
           <div class="applicant-line"><span>申请人：</span><UserAvatar :user-id="request.applicantId" :name="request.applicantName" /><span>{{ request.applicantName || ('账号 ' + request.applicantId) }}</span></div>
           <p class="approval-time">{{ formatTime(request.startAt) }} 至 {{ formatTime(request.endAt) }}</p>
-          <p v-if="request.resourceType === 'ITEM'">数量 {{ request.quantity }} · 用途：{{ request.purpose }}</p>
-          <p v-else>用途：{{ request.purpose }}</p>
-          <p v-if="request.competingPending > 0" class="competing-hint">
-            同时段还有 {{ request.competingPending }} 个待审申请；批准本单后，其余申请会因时段已被占用而无法再批准。
-          </p>
-          <label class="field"><span>拒绝原因</span><input v-model.trim="reasons[request.id]" type="text" maxlength="300" placeholder="拒绝时必填"></label>
+          <p>{{ request.resourceType === 'SPACE' ? '地点预约' : `物品预约 · ${request.quantity} 件` }}</p>
+          <p>用途：{{ request.purpose }}</p>
+          <p v-if="request.competingPending > 0" class="competing-hint">同时段还有 {{ request.competingPending }} 条待审申请。</p>
         </div>
-        <div class="approval-actions">
-          <button class="primary-button" type="button" :disabled="savingId !== null || request.applicantId === currentUser?.id" @click="askApprove(request)">同意</button>
-          <button class="refresh-button" type="button" :disabled="savingId !== null || request.applicantId === currentUser?.id" @click="decide(request, 'REJECT')">拒绝</button>
+        <div class="approval-footer">
+          <button class="primary-button" type="button" :disabled="!canDecide(request)" @click="askDecision(request, 'APPROVE')">批准</button>
+          <button class="danger-button" type="button" :disabled="!canDecide(request)" @click="askDecision(request, 'REJECT')">驳回</button>
         </div>
       </article>
     </div>
@@ -55,54 +80,82 @@ import { computed, onActivated, onMounted, ref } from 'vue'
 import BookingModal from '../../components/BookingModal.vue'
 import UserAvatar from '../../components/UserAvatar.vue'
 import BookingLog from '../admin/BookingLog.vue'
-import { getPendingReviews, reviewReservation } from '../../lib/api'
+import { getItemImages, getPendingReviews, getSpaces, reviewReservation } from '../../lib/api'
 
 const props = defineProps({ currentUser: { type: Object, default: null } })
 const canViewLogs = computed(() => props.currentUser?.roles?.some(role => ['SYSTEM_ADMIN', 'COUNSELOR_ADMIN', 'RESOURCE_MANAGER', 'REVIEWER'].includes(role)))
 const showLog = ref(false)
 const requests = ref([])
-const reasons = ref({})
+const coverUrls = ref({})
+let loadVersion = 0
 const page = ref(0)
 const size = 20
 const total = ref(0)
 const loading = ref(false)
 const savingId = ref(null)
-const approvalTarget = ref(null)
+const decisionTarget = ref(null)
+const isRejecting = computed(() => decisionTarget.value?.decision === 'REJECT')
+const decisionError = ref('')
 const error = ref('')
 const message = ref('')
 const formatTime = value => new Date(value).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
 
+const coverKey = request => `${request.resourceType}:${request.resourceId}`
+const canDecide = request => savingId.value === null && request.applicantId !== props.currentUser?.id
+
+async function loadCovers(entries, version) {
+  const resources = [...new Map(entries.map(request => [coverKey(request), request])).values()]
+  const hasSpaces = resources.some(request => request.resourceType === 'SPACE')
+  const spaces = hasSpaces ? getSpaces().catch(() => []) : Promise.resolve([])
+  await Promise.all(resources.map(async request => {
+    const key = coverKey(request)
+    const url = request.resourceType === 'SPACE'
+      ? (await spaces).find(space => space.id === request.resourceId)?.imageUrl
+      : (await getItemImages(request.resourceId).catch(() => []))[0]?.url
+    if (version === loadVersion && url) coverUrls.value[key] = `${url}?thumbnail=true`
+  }))
+}
+
 async function load() {
+  const version = ++loadVersion
   loading.value = true
   error.value = ''
-  if (savingId.value === null) approvalTarget.value = null
   try {
     const result = await getPendingReviews({ page: page.value, size })
+    if (version !== loadVersion) return
     requests.value = result.content
     total.value = result.totalElements
-  } catch (cause) { error.value = cause.message || '读取审核队列失败。' }
-  finally { loading.value = false }
+    coverUrls.value = {}
+    void loadCovers(result.content, version)
+  } catch (cause) {
+    if (version === loadVersion) error.value = cause.message || '读取审核队列失败。'
+  } finally {
+    if (version === loadVersion) loading.value = false
+  }
 }
-function askApprove(request) {
-  if (savingId.value !== null || request.applicantId === props.currentUser?.id) return
-  error.value = ''
+function askDecision(request, decision) {
+  if (!canDecide(request)) return
+  decisionError.value = ''
   message.value = ''
-  approvalTarget.value = request
+  decisionTarget.value = { request, decision, reason: '' }
 }
-async function decide(request, decision) {
-  if (savingId.value != null) return
-  const reason = reasons.value[request.id] || ''
-  if (decision === 'REJECT' && !reason.trim()) { error.value = '拒绝时请填写原因。'; return }
+async function decide() {
+  if (!decisionTarget.value) return
+  const { request, decision, reason } = decisionTarget.value
+  if (!canDecide(request) || (decision === 'REJECT' && !reason.trim())) return
   savingId.value = request.id
-  error.value = ''
-  message.value = ''
+  decisionError.value = ''
   try {
-    const saved = await reviewReservation(request.id, { decision, reason })
-    approvalTarget.value = null
-    message.value = `申请已${saved.status === 'CONFIRMED' ? '批准' : '拒绝'}。`
+    const saved = await reviewReservation(request.id, { decision, reason: reason.trim() })
+    decisionTarget.value = null
+    message.value = `申请已${saved.status === 'CONFIRMED' ? '批准' : '驳回'}。`
+    if (requests.value.length === 1 && page.value > 0) page.value--
     await load()
-  } catch (cause) { error.value = cause.message || '审核失败，请稍后重试。' }
-  finally { savingId.value = null }
+  } catch (cause) {
+    decisionError.value = cause.message || '审核失败，请稍后重试。'
+  } finally {
+    savingId.value = null
+  }
 }
 let activatedOnce = false
 onActivated(() => { if (activatedOnce) load(); activatedOnce = true })
@@ -110,9 +163,34 @@ onMounted(load)
 </script>
 
 <style scoped>
-.approval-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));align-items:stretch}.approval-entry{display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:16px}.approval-entry h3{font-size:16px;overflow-wrap:anywhere}.approval-entry p{font-size:13px;line-height:1.6;overflow-wrap:anywhere}.approval-entry .field{margin:12px 0 0}.approval-entry .approval-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}.approval-entry .approval-actions button{flex:0 1 auto}.applicant-line{display:flex;align-items:center;gap:8px;margin:8px 0;min-width:0}.applicant-line span{min-width:0;overflow-wrap:anywhere}.approval-time{color:#776d94}.approval-header-actions{display:flex;gap:8px;flex-wrap:wrap}
-.priority-badge{display:inline-block;margin-left:8px;padding:2px 9px;border-radius:999px;background:#f3e7ff;color:#5f3a8a;font-size:12px;font-weight:600;vertical-align:middle}
-.competing-hint{margin-top:6px;padding:8px 10px;border-radius:9px;background:#fff6e6;color:#8a5a17;font-size:13px;line-height:1.6}
-.approval-entry .confirm-warning{flex:1 1 100%;margin:0 0 2px;padding:8px 10px;border-radius:9px;background:#fdeeec;color:#8d3b32;font-size:13px;line-height:1.6}
-.approval-confirm-name{font-weight:700}.approval-confirm-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px;flex-wrap:wrap}
+.approval-entry { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.approval-photo { color: #665b7e; font-size: 14px; }
+.approval-entry p { margin: 6px 0 0; font-size: 13px; line-height: 1.6; }
+.applicant-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 10px 0 6px; }
+.approval-time { color: #776d94; }
+.competing-hint { padding: 8px 10px; border-radius: 9px; background: #fff6e6; color: #8a5a17; }
+.approval-footer {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: auto 16px 0;
+  padding: 12px 0 16px;
+  border-top: 1px solid #ede9f6;
+}
+.approval-confirm-name { font-weight: 700; }
+.approval-confirm-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+.approval-reason {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #d3cbe8;
+  border-radius: 9px;
+  background: #fbfaff;
+  color: #241b3d;
+  font: inherit;
+  font-size: 16px;
+  resize: vertical;
+}
+.approval-reason:focus-visible { outline: 2px solid #5a4691; outline-offset: 1px; }
 </style>
